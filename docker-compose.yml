@@ -1,3 +1,9 @@
+# Paper 26.3 服务器
+# 注意：Podman WSL 后端只把端口转发到宿主机 127.0.0.1。
+# 局域网访问需在宿主机（管理员 PowerShell）额外执行：
+#   netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=25565 connectaddress=127.0.0.1 connectport=25565
+#   New-NetFirewallRule -DisplayName "Minecraft Paper 25565" -Direction Inbound -Protocol TCP -LocalPort 25565 -Action Allow -Profile Any
+
 services:
   paper:
     build:
@@ -14,7 +20,17 @@ services:
       - "25565:25565/tcp"
     environment:
       JVM_OPTS: "-Xms2G -Xmx2G -XX:+UseG1GC"
+      # 以下属性每次启动都会写入 data/server.properties（以 compose 为准）
+      ONLINE_MODE: "false"
+      WHITE_LIST: "false"
+      ENFORCE_WHITELIST: "false"
+      # 服务端就绪后自动执行的控制台命令，每行一条
+      STARTUP_COMMANDS: |-
+        gamerule keep_inventory true
+        execute in minecraft:the_nether run gamerule keep_inventory true
+        execute in minecraft:the_end run gamerule keep_inventory true
+        save-all
     volumes:
       - ./data:/data
     stdin_open: true
-    tty: true
+    tty: false
