@@ -10,13 +10,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
     MC_VERSION=${MC_VERSION} \
     PAPER_BUILD=${PAPER_BUILD}
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN mkdir -p /opt/paper /defaults \
-    && curl -fsSL -o /opt/paper/paper.jar "${PAPER_URL}" \
-    && echo "${PAPER_SHA256}  /opt/paper/paper.jar" | sha256sum -c -
+# 由 Buildah 在引擎侧下载，使用 Podman 已配置的镜像代理；
+# 构建容器内部不需要 curl，也不需要 apt 访问软件源。
+ADD ${PAPER_URL} /opt/paper/paper.jar
+RUN echo "${PAPER_SHA256}  /opt/paper/paper.jar" | sha256sum -c -
 
 COPY eula.txt server.properties /defaults/
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
