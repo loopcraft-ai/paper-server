@@ -1,0 +1,3 @@
+# 通过本文件表示你已阅读并同意 Minecraft 最终用户许可协议：
+# https://aka.ms/MinecraftEULA
+eula=true

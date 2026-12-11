@@ -1,0 +1,20 @@
+services:
+  paper:
+    build:
+      context: .
+      args:
+        MC_VERSION: "26.3"
+        PAPER_BUILD: "273"
+        PAPER_SHA256: "2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364"
+        PAPER_URL: "https://fill-data.papermc.io/v1/objects/2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364/paper-26.3-273.jar"
+    image: local/paper:26.3-273
+    container_name: minecraft-paper-26.3
+    restart: unless-stopped
+    ports:
+      - "25565:25565/tcp"
+    environment:
+      JVM_OPTS: "-Xms2G -Xmx2G -XX:+UseG1GC"
+    volumes:
+      - ./data:/data
+    stdin_open: true
+    tty: true
