@@ -67,31 +67,37 @@ docker compose logs -f paper
 
 ### 局域网访问
 
-Podman 的 WSL 后端只把端口映射到宿主机 `127.0.0.1`，外部设备访问不到。需管理员 PowerShell 添加端口转发和防火墙规则。
+Podman 的 WSL 后端只把端口映射到宿主机 `127.0.0.1`（Windows 侧 `netstat` 看不到 `0.0.0.0:25565` 的监听，靠 WSL 的 localhost 转发），所以外部设备访问不到，需要用 portproxy 做一层转发。这是 Docker Desktop 不需要、而 Podman 需要的原因（见下）。
 
-**端口撞车问题**：容器固定用 `25565`。portproxy 的**监听地址不能用 `0.0.0.0`**——那会连同 `127.0.0.1:25565` 一起占用，导致容器报 `address already in use` 起不来。正确做法是监听**具体的局域网 IP**，转发到 `127.0.0.1:25565`。
+**核心约束**：portproxy 的监听地址不能用 `0.0.0.0`。`0.0.0.0:25565` 会连同 `127.0.0.1:25565` 一起占住，容器发布端口时报 `address already in use` 起不来。正确做法是监听**具体的局域网 IP**。
 
-管理员 PowerShell 执行（把 IP 换成你机器当前的局域网地址）：
+先确认当前局域网 IP（DHCP 会变，`ipconfig` 里的 WLAN 地址），再在管理员 PowerShell 执行：
 
 ```powershell
-netsh interface portproxy add v4tov4 listenaddress=192.168.31.248 listenport=25565 connectaddress=127.0.0.1 connectport=25565
+# 删除失效/冲突的旧规则（换成实际的监听地址；如果记不清，用 show all 看）
+netsh interface portproxy show all
+netsh interface portproxy delete v4tov4 listenaddress=<旧IP> listenport=25565
+
+# 按当前局域网 IP 重建
+netsh interface portproxy add v4tov4 listenaddress=192.168.31.100 listenport=25565 connectaddress=127.0.0.1 connectport=25565
+```
+
+防火墙规则已经存在（常规规则 `Minecraft Paper 25565` + Hyper-V 规则同名），一般不需要重复添加。若 `Get-NetFirewallRule -DisplayName "Minecraft Paper 25565"` 查不到，再补：
+
+```powershell
 New-NetFirewallRule -DisplayName "Minecraft Paper 25565" -Direction Inbound -Protocol TCP -LocalPort 25565 -Action Allow -Profile Any
 ```
 
-局域网设备连 `192.168.31.248:25565`，本机连 `127.0.0.1:25565`，两边都是 25565。
+局域网设备连 `<当前局域网IP>:25565`，本机连 `127.0.0.1:25565`，端口都是 25565。
 
-若之前添加过监听 `0.0.0.0:25565` 的旧规则，须先删除（否则容器起不来）：
-
-```powershell
-netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=25565
-```
-
-撤销全部：
+撤销：
 
 ```powershell
-netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=25565
+netsh interface portproxy delete v4tov4 listenaddress=192.168.31.100 listenport=25565
 Remove-NetFirewallRule -DisplayName "Minecraft Paper 25565"
 ```
+
+**为什么 Docker Desktop 不用这套**：Docker Desktop 的 Windows 端有 `com.docker.backend`/vpnkit 这类用户态端口代理，`-p` 直接把 Windows socket 绑到 `0.0.0.0`，局域网原生可达，只有首次绑定时弹一次防火墙授权。Podman 的 WSL 后端没有这层，端口只经 WSL 的转发暴露到 `127.0.0.1`。想彻底摆脱手工 portproxy，可以让 Podman 用 gvproxy（user-mode networking）或改用 Docker Desktop，但当前环境两者都不可行/已卸载。
 
 ### 换种子
 
