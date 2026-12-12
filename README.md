@@ -53,16 +53,39 @@ podman run -d --name minecraft-paper-26.3 --restart unless-stopped -p 25565:2556
 
 `podman compose` 依赖 `wsl.exe`，若被安全策略拦截可改用上面的 `podman run`，效果等价。
 
-### 局域网访问
-
-Podman 的 WSL 后端只把端口映射到宿主机 `127.0.0.1`，外部设备访问不到。需管理员 PowerShell 添加端口转发和防火墙规则：
+### 用 compose 启动（推荐）
 
 ```powershell
-netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=25565 connectaddress=127.0.0.1 connectport=25565
+cd D:\Codes\qiulin\paper-server
+docker compose up -d
+docker compose logs -f paper
+```
+
+`podman compose` 在 Windows 上依赖 `wsl.exe`，若被安全策略拦截可直接用 `docker compose`——它连的是同一个 Podman 引擎（Docker 兼容 API），效果等价。
+
+若改了 Dockerfile / entrypoint 需要重建镜像：`docker compose up -d --build`。注意重建会从网上下载 Paper JAR，需要本机代理可用。
+
+### 局域网访问
+
+Podman 的 WSL 后端只把端口映射到宿主机 `127.0.0.1`，外部设备访问不到。需管理员 PowerShell 添加端口转发和防火墙规则。
+
+**注意端口不要撞车**：portproxy 的监听端口不能和容器发布端口相同，否则 `25565` 被占用，容器起不来（`address already in use`）。约定：容器发布 `25566`，portproxy 对外监听 `25565` 并转发到 `127.0.0.1:25566`。
+
+1. `docker-compose.yml` 的 ports 改为 `"25566:25565/tcp"`。
+2. 管理员 PowerShell 执行：
+
+```powershell
+netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=25565 connectaddress=127.0.0.1 connectport=25566
 New-NetFirewallRule -DisplayName "Minecraft Paper 25565" -Direction Inbound -Protocol TCP -LocalPort 25565 -Action Allow -Profile Any
 ```
 
-撤销：
+局域网设备连 `192.168.31.248:25565`。若之前添加过监听 `25565 → 25565` 的旧规则，须先删除：
+
+```powershell
+netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=25565
+```
+
+撤销全部：
 
 ```powershell
 netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=25565

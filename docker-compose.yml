@@ -17,7 +17,8 @@ services:
     container_name: minecraft-paper-26.3
     restart: unless-stopped
     ports:
-      - "25565:25565/tcp"
+      # 容器发布 25566；对外 25565 由宿主机 portproxy 转发（见 README），避免端口撞车
+      - "25566:25565/tcp"
     environment:
       JVM_OPTS: "-Xms2G -Xmx2G -XX:+UseG1GC"
       # 以下属性每次启动都会写入 data/server.properties（以 compose 为准）
