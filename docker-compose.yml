@@ -24,6 +24,8 @@ services:
       ONLINE_MODE: "false"
       WHITE_LIST: "false"
       ENFORCE_WHITELIST: "false"
+      # 世界种子：仅在新世界首次生成时生效，换种子需先删除 data/world
+      LEVEL_SEED: "7965134851"
       # 服务端就绪后自动执行的控制台命令，每行一条
       STARTUP_COMMANDS: |-
         gamerule keep_inventory true

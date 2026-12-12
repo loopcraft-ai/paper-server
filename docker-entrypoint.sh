@@ -24,6 +24,7 @@ set_property() {
 [ -n "${ONLINE_MODE:-}" ] && set_property online-mode "$ONLINE_MODE"
 [ -n "${WHITE_LIST:-}" ] && set_property white-list "$WHITE_LIST"
 [ -n "${ENFORCE_WHITELIST:-}" ] && set_property enforce-whitelist "$ENFORCE_WHITELIST"
+[ -n "${LEVEL_SEED:-}" ] && set_property level-seed "$LEVEL_SEED"
 
 cd /data
 
