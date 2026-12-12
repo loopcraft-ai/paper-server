@@ -57,47 +57,43 @@ podman run -d --name minecraft-paper-26.3 --restart unless-stopped -p 25565:2556
 
 ```powershell
 cd D:\Codes\qiulin\paper-server
-docker compose up -d
-docker compose logs -f paper
+podman compose up -d
+podman compose logs -f paper
 ```
 
-`podman compose` 在 Windows 上依赖 `wsl.exe`，若被安全策略拦截可直接用 `docker compose`——它连的是同一个 Podman 引擎（Docker 兼容 API），效果等价。
+若 `docker` CLI 未安装，用独立的 `docker-compose`（v2 以上）：`docker-compose up -d`。二者连的都是 Podman machine 暴露的 Docker 兼容 API（`//./pipe/docker_engine`），效果等价。
 
-若改了 Dockerfile / entrypoint 需要重建镜像：`docker compose up -d --build`。注意重建会从网上下载 Paper JAR，需要本机代理可用。
+若改了 Dockerfile / entrypoint 需要重建镜像：`podman compose up -d --build`。注意重建会从网上下载 Paper JAR，需要本机代理可用。
 
 ### 局域网访问
 
-Podman 的 WSL 后端只把端口映射到宿主机 `127.0.0.1`（Windows 侧 `netstat` 看不到 `0.0.0.0:25565` 的监听，靠 WSL 的 localhost 转发），所以外部设备访问不到，需要用 portproxy 做一层转发。这是 Docker Desktop 不需要、而 Podman 需要的原因（见下）。
+**结论：不需要 portproxy，容器发布 `25565` 后局域网设备可直接连。** 前提是 WSL 用 mirrored 网络，并且关掉 WSL 的入站防火墙。宿主机 `%USERPROFILE%\.wslconfig`：
 
-**核心约束**：portproxy 的监听地址不能用 `0.0.0.0`。`0.0.0.0:25565` 会连同 `127.0.0.1:25565` 一起占住，容器发布端口时报 `address already in use` 起不来。正确做法是监听**具体的局域网 IP**。
-
-先确认当前局域网 IP（DHCP 会变，`ipconfig` 里的 WLAN 地址），再在管理员 PowerShell 执行：
-
-```powershell
-# 删除失效/冲突的旧规则（换成实际的监听地址；如果记不清，用 show all 看）
-netsh interface portproxy show all
-netsh interface portproxy delete v4tov4 listenaddress=<旧IP> listenport=25565
-
-# 按当前局域网 IP 重建
-netsh interface portproxy add v4tov4 listenaddress=192.168.31.100 listenport=25565 connectaddress=127.0.0.1 connectport=25565
+```ini
+[ wsl2 ]
+networkingMode=mirrored
+autoProxy=true
+dnsTunneling=true
+firewall=false
 ```
 
-防火墙规则已经存在（常规规则 `Minecraft Paper 25565` + Hyper-V 规则同名），一般不需要重复添加。若 `Get-NetFirewallRule -DisplayName "Minecraft Paper 25565"` 查不到，再补：
+`networkingMode=mirrored` 让 WSL 直接复用宿主机的网卡和 IP（虚拟机里 `ip addr` 看到的 `eth2` 就是宿主机的局域网地址），所以容器绑在 `0.0.0.0:25565` 的端口对外界可见，不需要任何中间转发。
+
+`firewall=false` 是必需的：mirrored 模式下入站由 Hyper-V 防火墙过滤，`New-NetFirewallRule` 建的经典规则对它不生效，表现就是**端口在监听、规则也显示放行、但外部连接超时**。关掉这层过滤后流量回到经典防火墙，已有规则即可放行。代价是该 WSL 的入站不再受 Hyper-V 防火墙管控，家庭内网可接受。
+
+改完 `.wslconfig` 要到 WSL 侧生效，按这个顺序（不要直接 `wsl --shutdown`，否则 Podman 的 Windows 侧代理进程会残留成孤儿，占着 `\\.\pipe\podman-machine-default` 导致下次 `machine start` 报 "named pipe is still in use"）：
 
 ```powershell
-New-NetFirewallRule -DisplayName "Minecraft Paper 25565" -Direction Inbound -Protocol TCP -LocalPort 25565 -Action Allow -Profile Any
+podman machine stop
+wsl --shutdown
+podman machine start
 ```
 
-局域网设备连 `<当前局域网IP>:25565`，本机连 `127.0.0.1:25565`，端口都是 25565。
+**自测陷阱（重要）**：在宿主机上连自己的局域网 IP（如 `192.168.31.100:25565`）会**超时**，这是 Windows 的 loopback 短路 + mirrored 回环转发的假象，**不代表局域网不可用**。判断是否真的通，必须用同一 WiFi 下的另一台设备（手机/另一台电脑）连 `<宿主机局域网IP>:25565`。
 
-撤销：
+若之前加过 `netsh interface portproxy` 规则，现在已不需要，建议删掉以免占用端口（需管理员）：`netsh interface portproxy delete v4tov4 listenaddress=<IP> listenport=25565`。
 
-```powershell
-netsh interface portproxy delete v4tov4 listenaddress=192.168.31.100 listenport=25565
-Remove-NetFirewallRule -DisplayName "Minecraft Paper 25565"
-```
-
-**为什么 Docker Desktop 不用这套**：Docker Desktop 的 Windows 端有 `com.docker.backend`/vpnkit 这类用户态端口代理，`-p` 直接把 Windows socket 绑到 `0.0.0.0`，局域网原生可达，只有首次绑定时弹一次防火墙授权。Podman 的 WSL 后端没有这层，端口只经 WSL 的转发暴露到 `127.0.0.1`。想彻底摆脱手工 portproxy，可以让 Podman 用 gvproxy（user-mode networking）或改用 Docker Desktop，但当前环境两者都不可行/已卸载。
+**与 Docker Desktop 的差异**：Docker Desktop 自带 `com.docker.backend`/vpnkit 用户态代理，`-p` 直接绑 Windows socket；Podman 走 WSL，需要上面这套 mirrored + firewall 配置才有同样效果。本机 `127.0.0.1:25565` 两种方式都能连。
 
 ### 换种子
 
