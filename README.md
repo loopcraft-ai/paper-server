@@ -69,17 +69,18 @@ docker compose logs -f paper
 
 Podman 的 WSL 后端只把端口映射到宿主机 `127.0.0.1`，外部设备访问不到。需管理员 PowerShell 添加端口转发和防火墙规则。
 
-**注意端口不要撞车**：portproxy 的监听端口不能和容器发布端口相同，否则 `25565` 被占用，容器起不来（`address already in use`）。约定：容器发布 `25566`，portproxy 对外监听 `25565` 并转发到 `127.0.0.1:25566`。
+**端口撞车问题**：容器固定用 `25565`。portproxy 的**监听地址不能用 `0.0.0.0`**——那会连同 `127.0.0.1:25565` 一起占用，导致容器报 `address already in use` 起不来。正确做法是监听**具体的局域网 IP**，转发到 `127.0.0.1:25565`。
 
-1. `docker-compose.yml` 的 ports 改为 `"25566:25565/tcp"`。
-2. 管理员 PowerShell 执行：
+管理员 PowerShell 执行（把 IP 换成你机器当前的局域网地址）：
 
 ```powershell
-netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=25565 connectaddress=127.0.0.1 connectport=25566
+netsh interface portproxy add v4tov4 listenaddress=192.168.31.248 listenport=25565 connectaddress=127.0.0.1 connectport=25565
 New-NetFirewallRule -DisplayName "Minecraft Paper 25565" -Direction Inbound -Protocol TCP -LocalPort 25565 -Action Allow -Profile Any
 ```
 
-局域网设备连 `192.168.31.248:25565`。若之前添加过监听 `25565 → 25565` 的旧规则，须先删除：
+局域网设备连 `192.168.31.248:25565`，本机连 `127.0.0.1:25565`，两边都是 25565。
+
+若之前添加过监听 `0.0.0.0:25565` 的旧规则，须先删除（否则容器起不来）：
 
 ```powershell
 netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=25565
